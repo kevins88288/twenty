@@ -1,25 +1,21 @@
 # Airtable Access — Usage Examples
 
+> Examples verified against live Airtable data (Feb 2026).
+
 All commands run from the ks-twentyone project root.
 
 ## List VCs with selected fields
 
 ```bash
-python3 .claude/skills/airtable-access/scripts/airtable_read.py list --fields "VC Name,Priority,Outcome R1" --max 5
+python3 .claude/skills/airtable-access/scripts/airtable_read.py list --fields "VC Name,Priority,Outcome R1" --max 3
 ```
 
-Output shape:
+Real output (first 3 records):
 ```json
 [
-  {
-    "id": "recXXXXXXXXXXXXXX",
-    "createdTime": "2024-01-15T10:30:00.000Z",
-    "fields": {
-      "VC Name": "Example Capital",
-      "Priority": "1 - FinTech no CEX",
-      "Outcome R1": "Meeting in Progress"
-    }
-  }
+  {"id": "rec001KAaYEt9RdU5", "fields": {"VC Name": "Goat Capital", "Priority": "1 - FinTech no CEX", "Outcome R1": "Reached out"}},
+  {"id": "recXXX", "fields": {"VC Name": "Lead Edge Capital", "Priority": "1 - FinTech no CEX", "Outcome R1": "Reached out"}},
+  {"id": "recXXX", "fields": {"VC Name": "DRW Trading Group", "Priority": "2 - Web3 no CEX", "Outcome R1": "Reached out"}}
 ]
 ```
 
@@ -29,7 +25,7 @@ Output shape:
 python3 .claude/skills/airtable-access/scripts/airtable_read.py search "chainview"
 ```
 
-Returns all VCs where "chainview" appears in the VC Name (case-insensitive).
+Returns 1 match: Chainview Capital. Fields present on the record include Website, Investment Focus (Web3/Blockchain/Crypto), Stage Focus (early-stage), Region (Global), Priority "2 - Web3 no CEX", Outcome R2-OD "Due Diligence/IC", OD Warm Intro Priority "Priority 2 - Orange Dao Investor List", and 4 linked contact IDs.
 
 ## Get a specific VC record
 
@@ -57,11 +53,20 @@ python3 .claude/skills/airtable-access/scripts/airtable_read.py search-contacts 
 python3 .claude/skills/airtable-access/scripts/airtable_read.py search-contacts "kerry"
 ```
 
+`search-contacts "kerry"` returns 2 matches:
+- Kerry Kellogg — Partner, no email on file
+- Kerry Dwyer — Investor at Affinity Ventures, kerry@affinityventures.co.uk
+
 ## List contacts table
 
 ```bash
-python3 .claude/skills/airtable-access/scripts/airtable_read.py list --table contacts --fields "Name,Email Address,Role" --max 10
+python3 .claude/skills/airtable-access/scripts/airtable_read.py list --table contacts --fields "Name,Email Address,Role" --max 3
 ```
+
+Real output (first 3 records):
+- David Samuel — dsamuel@freestyle.vc, Partner
+- Connor Klein — connor@newformcap.com, Investor
+- Arda Kirkagac — arda@bekventures.com, Senior Associate
 
 ## Filter with a custom formula
 
@@ -92,3 +97,5 @@ bash .claude/skills/airtable-access/scripts/airtable-curl.sh contacts 'pageSize=
 # Fetch schema
 bash .claude/skills/airtable-access/scripts/airtable-curl.sh schema
 ```
+
+`pageSize=1` returns record `rec001KAaYEt9RdU5` (Goat Capital) with an `offset` key present in the response, confirming pagination is working correctly.
