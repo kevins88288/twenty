@@ -148,3 +148,88 @@ SOURCED, FIRST_CONTACT, ACTIVE_DILIGENCE, PASSED, INVESTED, NO_RESPONSE
 
 ### Script used
 `/tmp/create-fields.py` — Python urllib.request, token from `~/.secrets/twenty-api-key.env`
+
+---
+
+## Phase 2a: Airtable Data Fetch
+
+**Date:** 2026-02-24
+
+### Actual Airtable Field Names (differ from assumed names)
+| Assumed | Actual |
+|---------|--------|
+| `Name` | `VC Name` |
+| `Website` | `Website URL` |
+| `Stage` | `Outcome R1` (pipeline stage) |
+| `Fund Stage` | `Stage Focus` |
+| `Sector Focus` | `Investment Focus` |
+| `Geography Focus` | `Region` |
+| `Lead Investor` | `Can Lead` |
+| `Check Size` | `Ticket Size` |
+| `Email` (contact) | `Email Address` |
+| `LinkedIn` | *(doesn't exist on VC table)* |
+
+### Record Counts
+- VC records: 1,615
+- Contact records: 3,761
+
+### Key Data Quality Notes
+- 146 VCs had no website URL → synthetic `https://{rec_id}.airtable-import.local` domains used as upsert key
+- `Ticket Size` is free-text (45 variants), not a clean enum
+- 79 contacts had no email → skipped (email is upsert key)
+- 22 contacts had duplicate emails → deduplicated (kept last)
+
+---
+
+## Phase 2b: Company Import
+
+**Date:** 2026-02-24
+
+### Results
+- 1,610 VC firms imported as companies (5 delta = 16 pre-existing minus 11 exact matches)
+- Script: `/tmp/import-companies.py`
+- Batch size: 200, 9 batches total, ~5 seconds
+- Upsert key: `domainName.primaryLinkUrl`
+
+### API Discoveries
+- REST batch endpoint expects top-level **array** `[{...}]`, NOT `{"companies": [...]}`
+- Token key name in secrets file is `TWENTY_API_KEY` (not `TWENTY_API_TOKEN`)
+- Pagination uses `starting_after` with base64-encoded `{"id":"<uuid>"}` cursor
+
+### Data Fixes Applied
+- DMZ Ventures: two URLs concatenated with whitespace → extracted first valid URL
+- Sora Ventures: `http//` (missing colon) → fixed to `https://`
+- Alluvium Capital: bare word `alluvium` → synthetic domain
+- Unrest: description text in URL field → synthetic domain
+
+---
+
+## Phase 3a/3b: Contact Import
+
+**Date:** 2026-02-24
+
+### Results
+- 3,660 contacts imported as people (79 skipped — no email, 22 deduped)
+- Script: `/tmp/import-contacts.py`
+- Batch size: 200, 19 batches, zero errors
+- Upsert key: `emails.primaryEmail` (lowercased)
+
+### Field Population Rates
+| Field | Rate |
+|-------|------|
+| email | 100% (required) |
+| companyId | 99.7% |
+| airtableRecordId | 100% |
+| jobTitle | 99.5% |
+| sentiment (non-UNKNOWN) | 4.9% — expected, sparse in source |
+
+### Issue Found & Fixed: 15 Phantom Person Records
+The contact import script created 15 person records from VC firm data (no email, garbled names like "JJ", "IO"). Root cause: the Airtable contacts table had 15 rows that were actually VC firm entries, not real contacts. All 15 deleted via `DELETE /rest/people/{id}`.
+
+### Final Counts (post-cleanup)
+| Object | Count |
+|--------|-------|
+| Companies total | 1,626 |
+| Companies from Airtable | 1,610 |
+| People total | 3,669 |
+| People from Airtable | 3,660 |
