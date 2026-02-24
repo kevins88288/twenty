@@ -86,3 +86,65 @@ See `.cache/field-mapping.md` for complete Airtable → Twenty field mapping tab
 ### Custom fields to create
 - **Company:** 10 custom fields (pipeline stage, check size, AUM, fund stage, sector focus, geo focus, lead investor, last contact, airtable record ID, tags)
 - **Person:** 5 custom fields (airtable record ID, VC firm text, contact stage, notes, preferred contact method)
+
+---
+
+## Phase 1a: Existing Metadata Discovery
+
+**Date:** 2026-02-24
+
+### Key Finding: Workspace already has substantial custom fields
+
+Metadata GraphQL API `object.fields` is **paginated and incomplete** — only returns ~10 fields per query. Use direct DB query for authoritative list:
+```sql
+SELECT fm.name, fm.label, fm.type, fm."isCustom"
+FROM core."fieldMetadata" fm
+JOIN core."objectMetadata" om ON fm."objectMetadataId" = om.id
+WHERE om."nameSingular" IN ('company','person') AND fm."isActive" = true;
+```
+
+### Existing Company Custom Fields (reuse, do NOT recreate)
+| name | label | type |
+|------|-------|------|
+| `canLead` | Can Lead | BOOLEAN |
+| `checkSize` | Check Size | TEXT |
+| `companyType` | Company Type | SELECT (VC_FUND, ANGEL, FAMILY_OFFICE, CUSTOMER, OTHER) |
+| `investmentFocus` | Investment Focus | MULTI_SELECT (AI_ML, FINTECH, WEB3_BLOCKCHAIN_CRYPTO, etc.) |
+| `investorRegion` | Investor Region | MULTI_SELECT (NA, EUROPE, ASIA, MENA, LATAM, GLOBAL, OTHER) |
+| `stageFocus` | Stage Focus | MULTI_SELECT (PRE_SEED, SEED, SERIES_A, SERIES_B, GROWTH, etc.) |
+| `ticketSize` | Ticket Size | TEXT |
+
+### Existing Person Custom Fields (reuse, do NOT recreate)
+| name | label | type |
+|------|-------|------|
+| `airtableRecordId` | Airtable Record ID | TEXT (already exists!) |
+| `conviction` | Conviction | SELECT (HIGH, MEDIUM, LOW, UNKNOWN) |
+| `investorNotes` | Investor Notes | TEXT |
+| `investorPriority` | Investor Priority | SELECT |
+| `investorStatus` | Investor Status | TEXT |
+| `investorTags` | Investor Tags | MULTI_SELECT |
+| `lastContactDate` | Last Contact | DATE_TIME |
+| `odWarmIntroPriority` | OD Warm Intro Priority | SELECT |
+| `outcomeR1/R2/R3` | Outcome R1/R2/R3 | SELECT (detailed pipeline stages) |
+| `sentiment` | Sentiment | SELECT (VERY_WARM, WARM, SUPPORTIVE, COLD, UNKNOWN, NEUTRAL) |
+| `telegramHandle`, `telegramId` | Telegram | TEXT |
+
+---
+
+## Phase 1b/1c: Custom Field Creation
+
+**Date:** 2026-02-24
+
+### Fields Created (4 new fields)
+| Field | Object | Type | ID |
+|-------|--------|------|----|
+| `airtableRecordId` | company | TEXT | `3f6c9ce9-f97b-4a6f-a077-c633a93841c3` |
+| `airtablePipelineStage` | company | SELECT | `61c6ab6c-993b-4f5b-a87c-f8176108322d` |
+| `airtableLastContact` | company | DATE | `03aba9e9-180c-4895-b6c3-2da89031a4c0` |
+| `airtableVcFirm` | person | TEXT | `9133ae5f-bdf4-4d78-b9c9-8bdca070522f` |
+
+### airtablePipelineStage SELECT options
+SOURCED, FIRST_CONTACT, ACTIVE_DILIGENCE, PASSED, INVESTED, NO_RESPONSE
+
+### Script used
+`/tmp/create-fields.py` — Python urllib.request, token from `~/.secrets/twenty-api-key.env`
