@@ -1,201 +1,218 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code when working with this Twenty CRM fork.
 
-## Project Overview
+## Simplicity Principle
 
-Twenty is an open-source CRM built with modern technologies in a monorepo structure. The codebase is organized as an Nx workspace with multiple packages.
+Before making changes that add complexity, **ask the user first**:
+
+- Adding new dependencies or packages
+- Creating new abstractions (hooks, utilities, components)
+- Changes spanning 3+ files
+- Architectural modifications
+
+Ask: "I'm planning to [change]. This involves [complexity]. Should I proceed?"
+
+---
+
+## Documentation
+
+Detailed documentation is in `.agent_docs/`:
+
+| Document | Purpose |
+|----------|---------|
+| [architecture.md](.agent_docs/architecture.md) | System design, deployment, tech stack |
+| [datamodel.md](.agent_docs/datamodel.md) | Entity reference, relationships |
+| [coding-standards.md](.agent_docs/coding-standards.md) | All coding conventions |
+| [twentypattern.md](.agent_docs/twentypattern.md) | Twenty workspace entity patterns |
+| [roadmap.md](.agent_docs/roadmap.md) | Development phases, tasks |
+| [dev_log.md](.agent_docs/dev_log.md) | Development journal |
+
+---
 
 ## Key Commands
 
-### Development
-```bash
-# Start development environment (frontend + backend + worker)
-yarn start
+### Docker Management
+All commands run from: `cd ~/workspace/ks-twentyone/packages/twenty-docker`
 
-# Individual package development
-npx nx start twenty-front     # Start frontend dev server
-npx nx start twenty-server    # Start backend server
-npx nx run twenty-server:worker  # Start background worker
+```bash
+# Start/Stop
+docker compose -f docker-compose.local.yml up -d       # Start all services
+docker compose -f docker-compose.local.yml stop        # Stop all services
+docker compose -f docker-compose.local.yml down        # Stop and remove containers
+
+# Restart
+docker compose -f docker-compose.local.yml restart server   # Restart server
+docker compose -f docker-compose.local.yml restart worker   # Restart worker
+
+# Rebuild (after code changes)
+docker compose -f docker-compose.local.yml build            # Rebuild image
+docker compose -f docker-compose.local.yml up -d            # Start with new image
+
+# Logs
+docker compose -f docker-compose.local.yml logs -f          # All logs
+docker compose -f docker-compose.local.yml logs -f server   # Server logs
+
+# Status
+docker compose -f docker-compose.local.yml ps               # Container status
 ```
+
+Shortcut alias available: `dc` (e.g., `dc up -d`, `dc logs -f`)
 
 ### Testing
 ```bash
-# Preferred: run a single test file (fast)
-npx jest path/to/test.test.ts --config=packages/PROJECT/jest.config.mjs
+# Single file (PREFERRED - fast)
+npx jest path/to/test.test.ts --config=packages/twenty-front/jest.config.mjs
+npx jest path/to/test.spec.ts --config=packages/twenty-server/jest.config.mjs
 
-# Run all tests for a package
-npx nx test twenty-front      # Frontend unit tests
-npx nx test twenty-server     # Backend unit tests
-npx nx run twenty-server:test:integration:with-db-reset  # Integration tests with DB reset
-
-# Storybook
-npx nx storybook:build twenty-front
-npx nx storybook:test twenty-front
-
-# When testing the UI end to end, click on "Continue with Email" and use the prefilled credentials.
+# Full project (slow)
+npx nx test twenty-front
 ```
 
 ### Code Quality
 ```bash
-# Linting (diff with main - fastest, always prefer this)
-npx nx lint:diff-with-main twenty-front
-npx nx lint:diff-with-main twenty-server
-npx nx lint:diff-with-main twenty-front --configuration=fix  # Auto-fix
-
-# Linting (full project - slower, use only when needed)
-npx nx lint twenty-front
-npx nx lint twenty-server
-
-# Type checking
+npx nx lint:changed twenty-front              # Lint changed files (fast)
+npx nx lint:changed twenty-front --configuration=fix
 npx nx typecheck twenty-front
-npx nx typecheck twenty-server
-
-# Format code
-npx nx fmt twenty-front
-npx nx fmt twenty-server
 ```
 
-### Build
+### Database
 ```bash
-# Build packages (twenty-shared must be built first)
-npx nx build twenty-shared
-npx nx build twenty-front
-npx nx build twenty-server
-```
-
-### Database Operations
-```bash
-# Database management
-npx nx database:reset twenty-server         # Reset database
-npx nx run twenty-server:database:init:prod # Initialize database
-npx nx run twenty-server:database:migrate:prod # Run migrations
-
-# Generate migration (replace [name] with kebab-case descriptive name)
+npx nx database:reset twenty-server
 npx nx run twenty-server:typeorm migration:generate src/database/typeorm/core/migrations/common/[name] -d src/database/typeorm/core/core.datasource.ts
-
-# Sync metadata
 npx nx run twenty-server:command workspace:sync-metadata
 ```
 
-### GraphQL
-```bash
-# Generate GraphQL types (run after schema changes)
-npx nx run twenty-front:graphql:generate
-npx nx run twenty-front:graphql:generate --configuration=metadata
-```
+---
 
-## Architecture Overview
+## Project Structure
 
-### Tech Stack
-- **Frontend**: React 18, TypeScript, Recoil (state management), Emotion (styling), Vite
-- **Backend**: NestJS, TypeORM, PostgreSQL, Redis, GraphQL (with GraphQL Yoga)
-- **Monorepo**: Nx workspace managed with Yarn 4
-
-### Package Structure
 ```
 packages/
-├── twenty-front/          # React frontend application
-├── twenty-server/         # NestJS backend API
-├── twenty-ui/             # Shared UI components library
-├── twenty-shared/         # Common types and utilities
-├── twenty-emails/         # Email templates with React Email
-├── twenty-website/        # Next.js documentation website
-├── twenty-zapier/         # Zapier integration
-└── twenty-e2e-testing/    # Playwright E2E tests
+├── twenty-front/    # React app (port 3001)
+├── twenty-server/   # NestJS API (port 3000)
+├── twenty-ui/       # Shared components
+└── twenty-shared/   # Common types
 ```
 
-### Key Development Principles
-- **Functional components only** (no class components)
-- **Named exports only** (no default exports)
-- **Types over interfaces** (except when extending third-party interfaces)
-- **String literals over enums** (except for GraphQL enums)
-- **No 'any' type allowed** — strict TypeScript enforced
-- **Event handlers preferred over useEffect** for state updates
-- **Props down, events up** — unidirectional data flow
-- **Composition over inheritance**
-- **No abbreviations** in variable names (`user` not `u`, `fieldMetadata` not `fm`)
+---
 
-### Naming Conventions
-- **Variables/functions**: camelCase
-- **Constants**: SCREAMING_SNAKE_CASE
-- **Types/Classes**: PascalCase (suffix component props with `Props`, e.g. `ButtonProps`)
-- **Files/directories**: kebab-case with descriptive suffixes (`.component.tsx`, `.service.ts`, `.entity.ts`, `.dto.ts`, `.module.ts`)
-- **TypeScript generics**: descriptive names (`TData` not `T`)
+## Deployment (Docker-only)
 
-### File Structure
-- Components under 300 lines, services under 500 lines
-- Components in their own directories with tests and stories
-- Use `index.ts` barrel exports for clean imports
-- Import order: external libraries first, then internal (`@/`), then relative
+### Architecture
+```
+4 Containers:
+├── server    (twenty-local:latest, port 3001) - NestJS + React frontend
+├── worker    (same image) - BullMQ background jobs
+├── db        (postgres:16, port 5432)
+└── redis     (redis, port 6379)
+```
 
-### Comments
-- Use short-form comments (`//`), not JSDoc blocks
-- Explain WHY (business logic), not WHAT
-- Do not comment obvious code
-- Multi-line comments use multiple `//` lines, not `/** */`
+### Infrastructure
+- Application: http://localhost:3001
+- PostgreSQL: localhost:5432
+- Redis: localhost:6379
 
-### State Management
-- **Recoil** for global state: atoms for primitive state, selectors for derived state, atom families for dynamic collections
-- Component-specific state with React hooks (`useState`, `useReducer` for complex logic)
-- GraphQL cache managed by Apollo Client
-- Use functional state updates: `setState(prev => prev + 1)`
+---
 
-### Backend Architecture
-- **NestJS modules** for feature organization
-- **TypeORM** for database ORM with PostgreSQL
-- **GraphQL** API with code-first approach
-- **Redis** for caching and session management
-- **BullMQ** for background job processing
+## Database Safety
 
-### Database & Migrations
-- **PostgreSQL** as primary database
-- **Redis** for caching and sessions
-- **ClickHouse** for analytics (when enabled)
-- Always generate migrations when changing entity files
-- Migration names must be kebab-case (e.g. `add-agent-turn-evaluation`)
-- Include both `up` and `down` logic in migrations
-- Never delete or rewrite committed migrations
+### Backup Commands
+```bash
+# Create backup
+docker compose -f docker-compose.local.yml exec db pg_dump -U postgres default | gzip > ~/backup.sql.gz
 
-### Utility Helpers
-Use existing helpers from `twenty-shared` instead of manual type guards:
-- `isDefined()`, `isNonEmptyString()`, `isNonEmptyArray()`
+# Restore backup
+gunzip -c ~/backup.sql.gz | docker compose -f docker-compose.local.yml exec -T db psql -U postgres default
 
-## Development Workflow
+# List backups
+ls -lht ~/workspace/ks-twentyone/backups/
+```
 
-IMPORTANT: Use Context7 for code generation, setup or configuration steps, or library/API documentation. Automatically use the Context7 MCP tools to resolve library IDs and get library docs without waiting for explicit requests.
+### DANGER - Data Loss Commands
+```bash
+docker compose -f docker-compose.local.yml down -v   # Deletes all data volumes
+npx nx database:reset                                 # Wipes and reseeds database
+```
 
-### Before Making Changes
-1. Always run linting (`lint:diff-with-main`) and type checking after code changes
-2. Test changes with relevant test suites (prefer single-file test runs)
-3. Ensure database migrations are generated for entity changes
-4. Check that GraphQL schema changes are backward compatible
-5. Run `graphql:generate` after any GraphQL schema changes
+### Safe Commands
+```bash
+docker compose -f docker-compose.local.yml stop   # Stops containers, keeps data
+docker compose -f docker-compose.local.yml down   # Removes containers, keeps volumes
+```
 
-### Code Style Notes
-- Use **Emotion** for styling with styled-components pattern
-- Follow **Nx** workspace conventions for imports
-- Use **Lingui** for internationalization
-- Apply security first, then formatting (sanitize before format)
+---
 
-### Testing Strategy
-- **Test behavior, not implementation** — focus on user perspective
-- **Test pyramid**: 70% unit, 20% integration, 10% E2E
-- Query by user-visible elements (text, roles, labels) over test IDs
-- Use `@testing-library/user-event` for realistic interactions
-- Descriptive test names: "should [behavior] when [condition]"
-- Clear mocks between tests with `jest.clearAllMocks()`
+## Skills
 
-## CI Environment (GitHub Actions)
+Use `/orchestrator`, `/architect`, `/frontend-dev`, `/backend-dev`, `/qa`, `/devops`
 
-When running in CI, the dev environment is **not** pre-configured. Dependencies are installed but builds, env files, and databases are not set up.
+See `.claude/skills/WORKFLOW.md` for details.
 
-- **Before running tests, builds, lint, type checks, or DB operations**, run: `bash packages/twenty-utils/setup-dev-env.sh`
-- **Skip the setup script** for tasks that only read code — architecture questions, code review, documentation, etc.
-- The script is idempotent and safe to run multiple times.
+## Workspace References
+> Port registry and database registry are maintained in `~/workspace/CLAUDE.md` and `~/workspace/oci-db/REGISTRY.md`. Update those when changing ports or database config.
 
-## Important Files
-- `nx.json` - Nx workspace configuration with task definitions
-- `tsconfig.base.json` - Base TypeScript configuration
-- `package.json` - Root package with workspace definitions
-- `.cursor/rules/` - Detailed development guidelines and best practices
+---
+
+## Live Deployment — Database & API Limits
+
+This section covers the self-hosted Twenty CRM deployment. The production containers use **Cloud SQL**, not the local Docker postgres.
+
+### Database: Cloud SQL db-f1-micro
+
+| Setting | Value |
+|---------|-------|
+| Host | `127.0.0.1:5433` (Cloud SQL proxy) |
+| Database | `twenty` |
+| Workspace schema | `workspace_c7enwdtu9crinq8iq3izm3ej9` |
+| IAM user | `sa-code-server@kevinsproject-486701.iam` |
+| **Max connections** | **25 (hard cap)** |
+| RAM | 614 MB |
+| psql binary | `/usr/bin/psql` (PostgreSQL 16 on host; works fine) |
+
+**Important:** `packages/twenty-server/.env` points to `localhost:5432` (local postgres) — this is only used for `npx nx start` dev mode. Docker containers use the Cloud SQL URL hardcoded in `docker-compose.twenty.yml`.
+
+### Connection Pool Architecture
+
+Twenty runs two processes (twenty-server + twenty-worker), each with TWO TypeORM pools:
+
+| Pool | Controlled by env? | Default | With `PG_POOL_MAX_CONNECTIONS=5` |
+|------|-------------------|---------|----------------------------------|
+| Workspace pool (per process) | **Yes** | 10 | 5 |
+| Core pool (per process) | **No** (TypeORM default) | 10 | 10 |
+| **Total (2 processes)** | | **~40** | **~30** |
+
+`PG_POOL_MAX_CONNECTIONS` only controls the workspace pool (`global-workspace-datasource.service.ts:42`). The core pool is configured in `core.datasource.ts` via `TypeOrmModule.forRoot()` and does NOT read this env var.
+
+In practice: `PG_POOL_ALLOW_EXIT_ON_IDLE=true` (default) releases idle connections immediately. Single-user workload stays at ~5-10 actual connections.
+
+### API Rate Limits (current)
+
+| Setting | Value | Config env var |
+|---------|-------|---------------|
+| Long bucket (bottleneck) | **300/min** | `API_RATE_LIMITING_LONG_LIMIT` |
+| Short bucket | 100/sec | `API_RATE_LIMITING_SHORT_LIMIT` |
+| Applies to | API key auth only | — |
+| Browser users | Exempt | — |
+
+To change: edit `docker-compose.twenty.yml`, then:
+```bash
+rtk proxy docker compose -f /home/ubuntu/workspace/ks-twentyone/docker-compose.twenty.yml up -d
+```
+
+Safe throughput ceiling: **300/min** on db-f1-micro. At 500+/min, core pool contention risks hitting the 25-connection cap.
+
+### When to Use API vs Direct SQL
+
+| Scenario | Method | Script |
+|----------|--------|--------|
+| Normal CRUD (1–50 records) | **REST API** | `scripts/crm-enhancement/lib/twenty_api.py` |
+| Bulk update simple fields (100+) | **Direct SQL** | `scripts/crm-enhancement/lib/twenty_db.py` |
+| Bulk create with relations | **REST API** | `twenty_api.py` |
+| One-time data backfill | **Direct SQL** | `twenty_db.py` |
+| Automated logging (webhooks needed) | **REST API** | `twenty_api.py` |
+
+Direct SQL skips: timeline entries, webhooks, workflow triggers, audit logs, GraphQL live updates.
+Direct SQL preserves: searchVector (auto), updatedAt (set explicitly), FK constraints.
+
+Use the `bulk-update` skill (`/bulk-update`) for detailed examples and decision guidance.

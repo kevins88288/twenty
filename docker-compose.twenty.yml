@@ -1,0 +1,60 @@
+services:
+  twenty-server:
+    image: twenty-local:latest
+    container_name: twenty-server
+    network_mode: host
+    restart: always
+    environment:
+      NODE_PORT: "3002"
+      PG_DATABASE_URL: postgres://sa-code-server%40kevinsproject-486701.iam:dummy@127.0.0.1:5433/twenty?sslmode=disable
+      REDIS_URL: redis://:Dd0yNywcknB1k0nK0QLgwhpVyNOdfJX5W0ihiC%2FW3HE%3D@127.0.0.1:6379
+      SERVER_URL: http://gcp-code.tail1c186b.ts.net:3002
+      APP_SECRET: q+JG69lXzFaLbxMNA8X6JyhDMSyTKBC1MnRmg2+P34c=
+      SIGN_IN_PREFILLED: "true"
+      STORAGE_TYPE: local
+      DISABLE_DB_MIGRATIONS: "true"
+      PG_POOL_MAX_CONNECTIONS: "5"
+      API_RATE_LIMITING_LONG_LIMIT: "300"
+      API_RATE_LIMITING_SHORT_LIMIT: "100"
+    volumes:
+      - twenty-local-storage:/app/.local-storage
+    healthcheck:
+      test: curl --fail http://localhost:3002/healthz
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+          cpus: "1.5"
+
+  twenty-worker:
+    image: twenty-local:latest
+    container_name: twenty-worker
+    network_mode: host
+    restart: always
+    command: ["yarn", "worker:prod"]
+    environment:
+      PG_DATABASE_URL: postgres://sa-code-server%40kevinsproject-486701.iam:dummy@127.0.0.1:5433/twenty?sslmode=disable
+      REDIS_URL: redis://:Dd0yNywcknB1k0nK0QLgwhpVyNOdfJX5W0ihiC%2FW3HE%3D@127.0.0.1:6379
+      SERVER_URL: http://gcp-code.tail1c186b.ts.net:3002
+      APP_SECRET: q+JG69lXzFaLbxMNA8X6JyhDMSyTKBC1MnRmg2+P34c=
+      STORAGE_TYPE: local
+      DISABLE_DB_MIGRATIONS: "true"
+      DISABLE_CRON_JOBS_REGISTRATION: "true"
+      PG_POOL_MAX_CONNECTIONS: "5"
+    volumes:
+      - twenty-local-storage:/app/.local-storage
+    depends_on:
+      twenty-server:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+          cpus: "0.5"
+
+volumes:
+  twenty-local-storage:
